@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Moose Survival Simulation</title>
+<style>
+:root{--forest:#244b37;--leaf:#477a50;--cream:#f6f3e9;--ink:#243128;--gold:#d99b35;--red:#a94442;--blue:#426d8a}
+*{box-sizing:border-box}body{margin:0;background:var(--cream);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+header{background:linear-gradient(120deg,#203e30,#52754a);color:white;padding:24px 18px;text-align:center}
+header h1{margin:0 0 6px;font-size:clamp(1.7rem,4vw,2.5rem)}header p{margin:0;opacity:.9}
+main{max-width:1100px;margin:20px auto;padding:0 14px 40px}
+.panel{background:white;border-radius:15px;padding:18px;margin:14px 0;box-shadow:0 3px 12px #253b2a12}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.stat{background:#f0f5ef;border-radius:12px;padding:12px;text-align:center}.stat strong{display:block;font-size:2rem;color:var(--forest)}.stat span{font-size:.85rem;color:#536458}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button{border:0;border-radius:9px;padding:12px 16px;font-weight:bold;cursor:pointer;background:var(--forest);color:white;font-size:.95rem}
+button:hover{filter:brightness(1.1)}button:disabled{opacity:.4;cursor:not-allowed}.secondary{background:#e8eee8;color:var(--forest)}.danger{background:#8f3e38}
+.phase{display:inline-block;padding:5px 10px;border-radius:20px;background:#edf3eb;color:var(--forest);font-weight:bold;font-size:.85rem}
+h2{margin:0 0 10px;color:var(--forest)}h3{margin:8px 0}
+.instructions{line-height:1.5;color:#4e5b51}
+.moose-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:9px}
+.moose{border:1px solid #dce4dc;border-radius:10px;padding:11px;background:#fff}
+.moose.dead{background:#f8eeee;border-color:#e5c8c6;opacity:.8}
+.moose .name{font-weight:bold}.status{font-size:.82rem;margin-top:5px}.alive{color:#287345}.deadtxt{color:var(--red)}
+.log{font-size:.85rem;line-height:1.45;color:#59645b;margin-top:8px}
+.event{padding:10px;border-left:4px solid var(--gold);background:#fbf8ef;border-radius:5px;margin:7px 0}
+canvas{width:100%;height:300px;display:block}
+table{width:100%;border-collapse:collapse;font-size:.92rem}th,td{text-align:left;padding:9px;border-bottom:1px solid #e5e9e4}th{color:var(--forest)}
+.small{font-size:.82rem;color:#667268}.prob-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}.prob{background:#f7f8f5;padding:12px;border-radius:10px}
+label{display:block;font-size:.85rem;margin:7px 0 3px}input{width:70px;padding:7px;border:1px solid #bdc9bd;border-radius:6px}
+footer{text-align:center;color:#68746b;font-size:.8rem;padding:15px}
+@media(max-width:650px){.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:14px}canvas{height:250px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🫎 Moose Survival Simulation</h1>
+  <p>Can your moose population survive three generations?</p>
+</header>
+<main>
+  <section class="panel">
+    <div class="stats">
+      <div class="stat"><strong id="genStat">1</strong><span>Generation</span></div>
+      <div class="stat"><strong id="aliveStat">10</strong><span>Living moose</span></div>
+      <div class="stat"><strong id="calfStat">0</strong><span>Living calves</span></div>
+      <div class="stat"><strong id="deadStat">0</strong><span>Deaths this generation</span></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="controls" style="justify-content:space-between">
+      <div><span class="phase" id="phaseLabel">🍂 FALL</span><h2 id="phaseTitle" style="margin-top:9px">Fall: Breeding and survival</h2></div>
+      <div class="small" id="stepCount">Step 1 of 3</div>
+    </div>
+    <p class="instructions" id="phaseDescription">Each living female draws a breeding outcome, then faces disease or predation.</p>
+    <div class="event" id="eventText">Ready to begin Generation 1.</div>
+    <div class="controls">
+      <button id="drawBtn">Draw Fall Cards</button>
+      <button class="secondary" id="nextBtn" disabled>Continue</button>
+      <button class="secondary" id="resetBtn">Restart simulation</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Moose population</h2>
+    <p class="small">Each moose has an individual outcome record. Deceased moose do not continue to the next season.</p>
+    <div class="moose-grid" id="mooseGrid"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Population graph</h2>
+    <p class="small">The graph records the total living population at the start and after each completed generation. Calves are included.</p>
+    <canvas id="populationChart" width="1000" height="320" aria-label="Moose population by generation"></canvas>
+    <div id="populationSummary" class="small">Start population: 10</div>
+  </section>
+
+  <section class="panel">
+    <h2>Card probabilities</h2>
+    <p class="instructions">These are the unequal probabilities used for each randomized draw. They are classroom simulation values, not measured field survival rates.</p>
+    <div class="prob-grid">
+      <div class="prob"><b>🍂 Breeding success</b><p>Successful: <b>60%</b><br>Unsuccessful: <b>40%</b></p></div>
+      <div class="prob"><b>❄️ Winter forage</b><p>Enough food: <b>80%</b><br>Not enough food: <b>20%</b></p></div>
+      <div class="prob"><b>☀️ Summer forage</b><p>Enough food: <b>80%</b><br>Not enough food: <b>20%</b></p></div>
+      <div class="prob"><b>🐺 Disease or predation</b><p>Survives: <b>80%</b><br>Eaten by wolf: <b>10%</b><br>Dies of disease: <b>10%</b></p></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Generation results</h2>
+    <div style="overflow-x:auto">
+      <table><thead><tr><th>Generation</th><th>Starting population</th><th>Living adults</th><th>Living calves</th><th>Total population</th></tr></thead><tbody id="resultsTable"><tr><td>Start</td><td>10</td><td>10</td><td>0</td><td>10</td></tr></tbody></table>
+    </div>
+  </section>
+  <section class="panel">
+    <h2>Student analysis</h2>
+    <ol class="instructions">
+      <li>During which generation did the moose population change the most?</li>
+      <li>What factors contributed to changes in the population?</li>
+      <li>How did food availability affect moose survival and reproduction?</li>
+      <li>What might happen if wolf predation increased?</li>
+      <li>Did the population survive all three generations? Use evidence from the graph.</li>
+    </ol>
+  </section>
+  <footer>Moose Survival Simulation • Randomized classroom model</footer>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let generation, phase, moose, nextId, history, generationStart, results, completed;
+function newMoose(id, calf=false){return {id,alive:true,pregnant:false,calf,events:[]};}
+function reset(){
+  generation=1;phase=0;nextId=11;moose=Array.from({length:10},(_,i)=>newMoose(i+1));
+  history=[{label:"Start",population:10}];generationStart=10;results=[];completed=false;
+  $("eventText").textContent="Ready to begin Generation 1.";
+  render();
+}
+function deathDraw(){let n=Math.random();return n<.10?"Eaten by wolf":n<.20?"Died of disease":null;}
+function drawRound(){
+  if(completed)return;
+  let notes=[];
+  if(phase===0){
+    moose.forEach(m=>{
+      if(!m.alive)return;
+      m.pregnant=Math.random()<.60;
+      m.events.push(m.pregnant?"Successful breeding":"Unsuccessful breeding");
+      const d=deathDraw();if(d){m.alive=false;m.pregnant=false;m.events.push(d);}
+    });
+    notes.push("Fall cards drawn: breeding success and disease/predation.");
+  } else if(phase===1){
+    moose.forEach(m=>{
+      if(!m.alive)return;
+      if(Math.random()<.20){m.alive=false;m.pregnant=false;m.events.push("Not enough winter food — died");return;}
+      m.events.push("Enough winter food");
+      const d=deathDraw();if(d){m.alive=false;m.pregnant=false;m.events.push(d);}
+    });
+    notes.push("Winter cards drawn: forage and disease/predation.");
+  } else {
+    // Calves are born to pregnant mothers that survived winter.
+    moose.forEach(m=>{
+      if(!m.alive)return;
+      if(m.pregnant){m.calf=true;m.events.push("Gave birth to one calf");}
+      if(Math.random()<.20){m.alive=false;m.calf=false;m.events.push("Not enough summer food — mother and calf died");return;}
+      m.events.push("Enough summer food");
+      const d=deathDraw();if(d){m.alive=false;m.calf=false;m.events.push(d+" — calf also died");}
+    });
+    notes.push("Spring/Summer cards drawn: calves born, summer forage, and disease/predation.");
+  }
+  $("eventText").textContent=notes.join(" ");
+  $("drawBtn").disabled=true;$("nextBtn").disabled=false;
+  render();
+}
+function continueRound(){
+  if(phase<2){
+    phase++;
+    $("eventText").textContent="Ready for the next season.";
+    $("drawBtn").disabled=false;$("nextBtn").disabled=true;
+    render();
+  } else finishGeneration();
+}
+function finishGeneration(){
+  const adults=moose.filter(m=>m.alive&&!m.calf).length;
+  const calves=moose.filter(m=>m.alive&&m.calf).length;
+  const total=adults+calves;
+  results.push({generation,starting:generationStart,adults,calves,total});
+  history.push({label:"Gen "+generation,population:total});
+  updateTable();drawChart();
+  if(generation>=3||total===0){
+    completed=true;
+    $("phaseLabel").textContent="🏁 COMPLETE";
+    $("phaseTitle").textContent=total===0?"Population extinct":"Three generations completed!";
+    $("phaseDescription").textContent="Review the population graph and generation results, then answer the analysis questions.";
+    $("eventText").textContent=total===0?"No moose remain to begin another generation.":"The simulation is complete. The final population includes surviving adults and calves.";
+    $("drawBtn").disabled=true;$("nextBtn").disabled=true;
+  } else {
+    $("phaseLabel").textContent="🌱 GENERATION COMPLETE";
+    $("phaseTitle").textContent="Generation "+generation+" complete";
+    $("phaseDescription").textContent="Surviving adults and calves become the starting population for the next generation.";
+    $("eventText").textContent=`Generation ${generation}: ${adults} living adults and ${calves} living calves. Total population: ${total}.`;
+    $("drawBtn").disabled=true;$("nextBtn").disabled=false;$("nextBtn").textContent="Start Generation "+(generation+1);
+    $("nextBtn").onclick=startNextGeneration;
+  }
+  render();
+}
+function startNextGeneration(){
+  const survivors=[];
+  moose.forEach(m=>{
+    if(m.alive){
+      survivors.push(newMoose(m.id,false));
+      if(m.calf)survivors.push(newMoose(nextId++,false));
+    }
+  });
+  moose=survivors;generationStart=moose.length;generation++;phase=0;
+  $("nextBtn").onclick=continueRound;$("nextBtn").textContent="Continue";
+  $("eventText").textContent="New generation started. Draw Fall cards.";
+  $("drawBtn").disabled=false;$("nextBtn").disabled=true;
+  render();
+}
+function render(){
+  $("genStat").textContent=generation;
+  $("aliveStat").textContent=moose.filter(m=>m.alive).length;
+  $("calfStat").textContent=moose.filter(m=>m.alive&&m.calf).length;
+  $("deadStat").textContent=moose.filter(m=>!m.alive).length;
+  const labels=[["🍂 FALL","Fall: Breeding and survival","Each living female draws a breeding outcome, then faces disease or predation."],
+    ["❄️ WINTER","Winter: Forage and survival","Each living moose draws a winter forage outcome, then faces disease or predation. Not enough food means the moose does not survive winter."],
+    ["🌷 ☀️ SPRING / SUMMER","Spring/Summer: Calves and survival","Pregnant survivors give birth to one calf. Summer forage determines whether the mother and calf get enough food. Then the mother faces disease or predation. If the mother dies, her calf dies too."]];
+  if(phase<3){
+    $("phaseLabel").textContent=labels[phase][0];$("phaseTitle").textContent=labels[phase][1];$("phaseDescription").textContent=labels[phase][2];
+    $("stepCount").textContent="Step "+(phase+1)+" of 3";
+    $("drawBtn").textContent="Draw "+["Fall","Winter","Spring/Summer"][phase]+" Cards";
+    $("nextBtn").textContent="Continue";
+  }
+  $("mooseGrid").innerHTML=moose.map(m=>`<div class="moose ${m.alive?"":"dead"}"><div class="name">🫎 Moose #${m.id}</div><div class="status ${m.alive?"alive":"deadtxt"}">${m.alive?"● Alive":"✖ Deceased"}</div><div class="log">${m.events.length?m.events.map(e=>escapeHtml(e)).join("<br>"):"Awaiting cards"}${m.alive&&m.calf?"<br>🐾 One living calf":""}</div></div>`).join("")||"<p>No moose remain.</p>";
+  drawChart();updateTable();
+}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function updateTable(){
+  let rows=[`<tr><td>Start</td><td>10</td><td>10</td><td>0</td><td>10</td></tr>`];
+  results.forEach(r=>rows.push(`<tr><td>${r.generation}</td><td>${r.starting}</td><td>${r.adults}</td><td>${r.calves}</td><td><b>${r.total}</b></td></tr>`));
+  $("resultsTable").innerHTML=rows.join("");
+  $("populationSummary").textContent="Population recorded: "+history.map(h=>h.label+" = "+h.population).join(" • ");
+}
+function drawChart(){
+  const c=$("populationChart"),ctx=c.getContext("2d"),w=c.width,h=c.height;
+  ctx.clearRect(0,0,w,h);
+  const pad={l:55,r:25,t:25,b:48},pw=w-pad.l-pad.r,ph=h-pad.t-pad.b;
+  const max=Math.max(10,...history.map(x=>x.population));const ymax=Math.max(10,Math.ceil(max/5)*5);
+  ctx.strokeStyle="#dfe6df";ctx.fillStyle="#58665b";ctx.font="14px Arial";ctx.lineWidth=1;
+  for(let i=0;i<=5;i++){let y=pad.t+ph-i*ph/5;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(w-pad.r,y);ctx.stroke();ctx.textAlign="right";ctx.fillText(Math.round(ymax*i/5),pad.l-10,y+5);}
+  const labels=history.map(x=>x.label);const count=Math.max(4,labels.length);const xAt=i=>pad.l+(count===1?0:i*pw/(count-1));const yAt=v=>pad.t+ph-(v/ymax)*ph;
+  ctx.strokeStyle="#477a50";ctx.lineWidth=4;ctx.beginPath();
+  history.forEach((d,i)=>{if(i===0)ctx.moveTo(xAt(i),yAt(d.population));else ctx.lineTo(xAt(i),yAt(d.population));});ctx.stroke();
+  history.forEach((d,i)=>{ctx.fillStyle="#d99b35";ctx.beginPath();ctx.arc(xAt(i),yAt(d.population),7,0,Math.PI*2);ctx.fill();ctx.fillStyle="#243128";ctx.textAlign="center";ctx.fillText(d.population,xAt(i),yAt(d.population)-13);ctx.fillStyle="#58665b";ctx.fillText(d.label,xAt(i),h-16);});
+  ctx.save();ctx.translate(16,h/2);ctx.rotate(-Math.PI/2);ctx.textAlign="center";ctx.fillStyle="#58665b";ctx.fillText("Number of living moose",0,0);ctx.restore();
+}
+$("drawBtn").addEventListener("click",drawRound);
+$("nextBtn").addEventListener("click",continueRound);
+$("resetBtn").addEventListener("click",()=>{ $("nextBtn").onclick=continueRound;$("nextBtn").textContent="Continue";reset();});
+reset();
+</script>
+</body>
+</html>
